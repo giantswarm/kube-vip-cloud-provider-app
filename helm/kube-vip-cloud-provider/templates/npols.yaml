@@ -1,28 +1,4 @@
-
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-kubevip-cp-talk-to-apiserver
-  namespace: {{ .Release.Namespace | default "kube-system" }}
-  labels:
-    {{- include "kube-vip-cloud-provider.labels" $ | nindent 4 }}
-spec:
-  podSelector:
-    matchLabels:
-      {{- include "kube-vip-cloud-provider.selectorLabels" . | nindent 6 }}
-  policyTypes:
-    - Egress
-  egress:
-  - ports:
-    - port: 443
-      protocol: TCP
-    - port: 6443
-      protocol: TCP
-    to:
-    - podSelector:
-        matchLabels:
-          component: kube-apiserver
----
+{{- if .Values.ciliumNetworkPolicy.enabled }}
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -35,12 +11,44 @@ spec:
     matchLabels:
       {{- include "kube-vip-cloud-provider.selectorLabels" . | nindent 6 }}
   egress:
+  {{- with .Values.ciliumNetworkPolicy.egress }}
+    {{- toYaml . | nindent 4 }}
+  {{- else }}
+    # Watches Services of type LoadBalancer, assigns their IPs and keeps its leader lease.
     - toEntities:
-      - kube-apiserver
+        - kube-apiserver
       toPorts:
         - ports:
-          - port: "443"
-            protocol: TCP
-          - port: "6443"
-            protocol: TCP
----
+            - port: "443"
+              protocol: TCP
+            - port: "6443"
+              protocol: TCP
+  {{- end }}
+  ingress:
+  {{- with .Values.ciliumNetworkPolicy.ingress }}
+    {{- toYaml . | nindent 4 }}
+  {{- else }}
+    - {}
+  {{- end }}
+{{- else }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kubevip-cp-talk-to-apiserver
+  namespace: {{ .Release.Namespace | default "kube-system" }}
+  labels:
+    {{- include "kube-vip-cloud-provider.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kube-vip-cloud-provider.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+  - ports:
+    - port: 443
+      protocol: TCP
+    - port: 6443
+      protocol: TCP
+{{- end }}
